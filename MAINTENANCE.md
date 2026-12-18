@@ -6,7 +6,10 @@ l'équipe annonce un incident, et comment réutiliser ce modèle pour vos propre
 
 ## Annoncer un incident
 
-Les incidents vivent dans `incidents.json`. Une modification sur `main` republie la page en une
+**Le plus simple : depuis le Manager**, page « Statut des services » : titre, services touchés, gravité
+(maintenance, perturbation, panne) et mises à jour successives. C'est publié sur la page en moins d'une minute.
+
+En secours (si l'API elle-même est en panne), les incidents peuvent aussi être écrits dans `incidents.json`. Une modification sur `main` republie la page en une
 minute environ.
 
 ```json
@@ -25,8 +28,10 @@ minute environ.
 ]
 ```
 
-- `components` : identifiants des services de `config.json` (`site`, `app`, `partners`, `api`, `delivery`, `bot`).
-- `status` d'une mise à jour : `investigating`, `identified`, `monitoring` ou `resolved`.
+- `components` : identifiants des services de `config.json` (`site`, `advertiser`, `publisher`, `app`, `partners`, `web_ads`,
+  `smartlinks`, `telegram`, `whatsapp`, `reseller_api`, `api`, `docs`, `payments`, `emails`).
+- `impact` (facultatif) : `maintenance`, `minor` ou `major`.
+- `status` d'une mise à jour : `investigating`, `identified`, `monitoring`, `resolved` (et pour une maintenance `scheduled`, `in_progress`).
 - Pour clore un incident : une mise à jour `resolved`, et la date dans `resolved_at`. Il reste affiché
   30 jours, puis disparaît de la page.
 - Les heures sont en UTC (`AAAA-MM-JJTHH:MM:SSZ`). Un texte peut être une simple chaîne s'il est le

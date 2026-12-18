@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Statut des services — EasyAd</title>
-  <meta name="description" content="État en temps réel des services EasyAd : site, application, API, diffusion des annonces, paiements et bot Telegram.">
+  <meta name="description" content="État en temps réel des services EasyAd : sites et plateformes, API, diffusion des annonces sur le web, Telegram et WhatsApp, paiements et emails. Vérifié chaque minute.">
   <meta name="theme-color" content="#2563EB">
   <link rel="icon" href="https://easyyad.com/favicon-32.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -81,6 +81,18 @@
     .tag{display:inline-block;padding:2px 9px;border-radius:999px;font-size:.75rem;font-weight:700;background:var(--soft);color:var(--muted);margin-left:6px;vertical-align:2px}
     .tag.open{background:var(--warn-bg);color:var(--warn)}
     .empty{padding:20px 22px;color:var(--muted)}
+    .grp{margin:26px 0 10px;font:700 .82rem/1.3 Figtree,sans-serif;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+    .grp:first-of-type{margin-top:0}
+    .comp-meta{color:var(--muted);font-weight:500;font-size:.82rem;margin-left:8px}
+    .live{display:flex;align-items:center;gap:10px;flex-wrap:wrap;color:var(--muted);font-size:.85rem;margin:-14px 0 6px}
+    .live-txt{display:inline-flex;align-items:center;gap:8px}
+    .live .pulse{width:8px;height:8px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 0 var(--ok);animation:pulse 2s infinite}
+    .live.off .pulse{background:var(--warn);animation:none}
+    .live button{border:0;background:transparent;color:var(--primary);font:600 .85rem Figtree,sans-serif;cursor:pointer;padding:0}
+    @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(22,163,74,.45)}70%{box-shadow:0 0 0 8px rgba(22,163,74,0)}100%{box-shadow:0 0 0 0 rgba(22,163,74,0)}}
+    @media (prefers-reduced-motion:reduce){.live .pulse{animation:none}}
+    .note{margin:0 0 18px;padding:14px 18px;border-radius:16px;background:var(--warn-bg);color:var(--text);font-size:.92rem}
+    .tag.maint{background:var(--soft);color:var(--primary)}
     footer{margin:38px 0 30px;color:var(--muted);font-size:.88rem;display:flex;flex-wrap:wrap;gap:6px 18px;justify-content:space-between}
     @media (max-width:560px){
       .hero{padding:20px 18px;border-radius:18px}
@@ -107,10 +119,13 @@
       <div><h1 id="hero-title">…</h1><p id="hero-text"></p></div>
     </section>
 
-    <h2 data-t="components">Services</h2>
-    <div class="panel" id="components"></div>
+    <div class="live" id="live" aria-live="polite"><span class="live-txt"><span class="pulse"></span><span id="live-text"></span></span><button type="button" id="refresh" data-t="refresh">Actualiser</button></div>
+    <p class="note" id="note" hidden></p>
 
-    <h2 data-t="incidents">Incidents</h2>
+    <h2 data-t="components">Services</h2>
+    <div id="components"></div>
+
+    <h2 data-t="incidents">Incidents et maintenances</h2>
     <div class="panel" id="incidents"></div>
 
     <footer>
@@ -122,49 +137,61 @@
 
   <script>
   (() => {
-    // Le dépôt est inscrit ici par le déploiement (workflow pages.yml) : les mesures vivent dans sa branche « data »
+    // Deux sources :
+    //  1. l'API EasyAd (/api/v1/status), qui vérifie tous les services chaque minute : lue ici toutes les 30 secondes ;
+    //  2. la vérification externe de ce dépôt (branche « data »), faite depuis GitHub : elle sert quand nos serveurs
+    //     ne répondent plus du tout, et complète l'historique des jours d'avant.
     const REPO = '__REPOSITORY__';
     const DATA_URL = `https://raw.githubusercontent.com/${REPO}/data/status.json`;
     const DAYS = 90;
+    const REFRESH = 30;          // secondes
 
     const T = {
       fr: {
-        status: 'Statut', components: 'Services', incidents: 'Incidents',
+        status: 'Statut', components: 'Services', incidents: 'Incidents et maintenances', refresh: 'Actualiser',
         operational: 'Opérationnel', degraded: 'Perturbé', down: 'En panne', unknown: 'Sans données',
         all_ok: 'Tous les services fonctionnent', some: 'Certains services sont perturbés', major: 'Panne en cours',
-        all_ok_text: 'Aucun problème détecté lors de la dernière vérification.',
+        maint: 'Maintenance en cours',
+        all_ok_text: 'Chaque service est vérifié toutes les minutes. Aucun problème détecté.',
         some_text: 'Nous surveillons la situation. Le détail est ci-dessous.',
         major_text: 'Un ou plusieurs services ne répondent pas. Nous sommes dessus.',
+        maint_text: 'Une intervention prévue est en cours. Le détail est ci-dessous.',
         loading: 'Vérification en cours…', no_data: 'Données indisponibles pour le moment',
         no_data_text: 'Réessayez dans quelques minutes.',
-        late: 'Dernière vérification {0}',
-        late_ok: 'Tout fonctionnait lors de cette vérification. La suivante arrive bientôt.',
-        late_bad: 'Un problème était signalé lors de cette vérification. Le détail est ci-dessous.',
-        days_ago: '{0} jours', today: "Aujourd'hui", uptime: '{0} % de disponibilité',
+        no_live: 'Vérification en direct impossible', no_live_text: "Nos serveurs ne répondent pas depuis votre connexion. Si le problème persiste, il s'agit sans doute d'une panne : nous sommes prévenus automatiquement.",
+        api_down: "Nos serveurs ne répondent pas depuis votre connexion. L'état affiché vient de notre vérification externe ({0}).",
+        sched_late: 'Les vérifications automatiques sont en retard : certains services sont affichés « sans données ».',
+        checked: 'Vérifié {0} · prochaine actualisation dans {1} s', checking: 'Actualisation…',
+        days_ago: 'Il y a {0} jours', today: "Aujourd'hui", uptime: '{0} % de disponibilité',
         no_check: 'Pas de vérification', tip_ok: '{0} : opérationnel', tip_mixed: '{0} : {1} % disponible',
-        updated: 'Dernière vérification {0}', ago_min: 'il y a {0} min', ago_now: "à l'instant", ago_h: 'il y a {0} h',
+        updated: 'Dernière vérification {0}', ago_min: 'il y a {0} min', ago_now: "à l'instant", ago_s: 'il y a {0} s', ago_h: 'il y a {0} h',
         since: 'depuis {0}', no_incident: 'Aucun incident ces 30 derniers jours.',
         investigating: 'Analyse en cours', identified: 'Cause identifiée', monitoring: 'Surveillance', resolved: 'Résolu',
-        ongoing: 'En cours', locale: 'fr-FR',
+        scheduled: 'Prévue', in_progress: 'En cours',
+        ongoing: 'En cours', maintenance: 'Maintenance', minor: 'Perturbation', major_i: 'Panne', ms: '{0} ms', locale: 'fr-FR',
       },
       en: {
-        status: 'Status', components: 'Services', incidents: 'Incidents',
+        status: 'Status', components: 'Services', incidents: 'Incidents and maintenance', refresh: 'Refresh',
         operational: 'Operational', degraded: 'Degraded', down: 'Down', unknown: 'No data',
         all_ok: 'All services are operational', some: 'Some services are degraded', major: 'Outage in progress',
-        all_ok_text: 'No problem detected at the last check.',
+        maint: 'Maintenance in progress',
+        all_ok_text: 'Every service is checked every minute. No problem detected.',
         some_text: 'We are monitoring the situation. Details below.',
         major_text: 'One or more services are not responding. We are on it.',
+        maint_text: 'Planned work is in progress. Details below.',
         loading: 'Checking…', no_data: 'Data unavailable for now',
         no_data_text: 'Please try again in a few minutes.',
-        late: 'Last checked {0}',
-        late_ok: 'Everything was working at that check. The next one is coming soon.',
-        late_bad: 'A problem was reported at that check. Details below.',
+        no_live: 'Live check unavailable', no_live_text: 'Our servers are not responding from your connection. If this persists, it is probably an outage: we are alerted automatically.',
+        api_down: 'Our servers are not responding from your connection. The status shown comes from our external check ({0}).',
+        sched_late: 'Automatic checks are running late: some services are shown as “no data”.',
+        checked: 'Checked {0} · next refresh in {1} s', checking: 'Refreshing…',
         days_ago: '{0} days ago', today: 'Today', uptime: '{0}% uptime',
         no_check: 'No checks', tip_ok: '{0}: operational', tip_mixed: '{0}: {1}% available',
-        updated: 'Last checked {0}', ago_min: '{0} min ago', ago_now: 'just now', ago_h: '{0} h ago',
+        updated: 'Last checked {0}', ago_min: '{0} min ago', ago_now: 'just now', ago_s: '{0} s ago', ago_h: '{0} h ago',
         since: 'since {0}', no_incident: 'No incidents in the last 30 days.',
         investigating: 'Investigating', identified: 'Identified', monitoring: 'Monitoring', resolved: 'Resolved',
-        ongoing: 'Ongoing', locale: 'en-GB',
+        scheduled: 'Scheduled', in_progress: 'In progress',
+        ongoing: 'Ongoing', maintenance: 'Maintenance', minor: 'Disruption', major_i: 'Outage', ms: '{0} ms', locale: 'en-GB',
       },
     };
     const ICONS = {
@@ -177,83 +204,137 @@
       try { const s = localStorage.getItem('easyad-status-lang'); if (s) return s; } catch { /* rien */ }
       return /^fr/i.test(navigator.language || '') ? 'fr' : 'en';
     })();
-    let config = null, data = null, incidents = [];
+    let config = null, api = undefined, ext = undefined, extAt = 0, local = [], next = REFRESH, busy = false;
     const $ = (id) => document.getElementById(id);
-    const t = (k, ...a) => (T[lang][k] || k).replace(/\{(\d)\}/g, (_, i) => a[i]);
+    const t = (k, ...a) => (T[lang][k] ?? k).replace(/\{(\d)\}/g, (_, i) => a[i]);
     const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
     const pick = (v) => (v && typeof v === 'object' ? v[lang] ?? v.fr ?? '' : v ?? '');
     const fmt = (iso, opts) => new Date(iso).toLocaleString(t('locale'), opts || { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
     const pct = (n) => (n >= 99.995 ? '100' : n.toFixed(2)).replace('.', lang === 'fr' ? ',' : '.');
     const ago = (iso) => {
-      const m = Math.round((Date.now() - new Date(iso)) / 6e4);
-      return m < 1 ? t('ago_now') : m < 90 ? t('ago_min', m) : t('ago_h', Math.round(m / 60));
+      const s = Math.round((Date.now() - new Date(iso)) / 1e3);
+      return s < 5 ? t('ago_now') : s < 90 ? t('ago_s', s) : s < 5400 ? t('ago_min', Math.round(s / 60)) : t('ago_h', Math.round(s / 3600));
     };
+    const norm = (s) => (s === 'unknown' || !s ? 'degraded' : s);
 
-    function renderHero() {
-      const hero = $('hero');
-      if (!data) {
-        hero.className = 'hero s-' + (data === null ? 'loading' : 'degraded');
-        $('hero-icon').innerHTML = data === null ? '' : ICONS.degraded;
-        $('hero-title').textContent = data === null ? t('loading') : t('no_data');
-        $('hero-text').textContent = data === null ? '' : t('no_data_text');
-        return;
+    /** Les services à afficher : ceux de l'API s'il répond, sinon ceux de la vérification externe. */
+    function services() {
+      const defs = config?.components || [];
+      if (api) {
+        return api.services.map((s) => {
+          const def = defs.find((d) => d.id === s.id);
+          // Historique : celui de l'API (une vérification par minute), complété par l'externe pour les jours sans mesure
+          const history = { ...(ext?.days?.[s.id] || {}), ...(s.history || {}) };
+          return { ...s, name: s.name || def?.name, group: s.group || def?.group, history };
+        });
       }
-      // Une mesure de plus de 30 minutes ne dit plus rien de l'état actuel : on ne l'affiche pas comme du vert,
-      // mais on montre ce que disait la dernière vérification et quand elle a eu lieu (plutôt qu'« aucune donnée »)
-      const stale = Date.now() - new Date(data.updated_at) > 30 * 6e4;
-      const s = stale ? 'degraded' : data.overall;
-      hero.className = 'hero s-' + s;
-      $('hero-icon').innerHTML = ICONS[s];
-      $('hero-title').textContent = stale ? t('late', ago(data.updated_at)) : t({ operational: 'all_ok', degraded: 'some', down: 'major' }[s]);
-      $('hero-text').textContent = stale ? t(data.overall === 'operational' ? 'late_ok' : 'late_bad') : t({ operational: 'all_ok_text', degraded: 'some_text', down: 'major_text' }[s]);
-      $('updated').textContent = t('updated', ago(data.updated_at));
+      return defs.map((d) => {
+        const cur = ext?.components?.[d.id];
+        return { id: d.id, group: d.group, name: d.name, status: cur?.status || 'unknown', latency_ms: cur?.latency_ms ?? null, since: cur?.since, history: ext?.days?.[d.id] || {} };
+      });
     }
 
-    function renderComponents() {
-      const box = $('components');
-      box.innerHTML = config.components.map((c) => {
-        const cur = data?.components?.[c.id];
-        const s = cur?.status || 'unknown';
-        const days = data?.days?.[c.id] || {};
-        let ok = 0, total = 0;
-        const bars = [];
-        for (let i = DAYS - 1; i >= 0; i--) {
-          const d = new Date(Date.now() - i * 864e5).toISOString().slice(0, 10);
-          const v = days[d];
-          if (!v) { bars.push(`<i data-tip="${esc(fmt(d + 'T12:00:00Z', { day: 'numeric', month: 'short' }))} — ${esc(t('no_check'))}"></i>`); continue; }
-          const [o, g, x] = v; const n = o + g + x; ok += o + g; total += n;
-          const p = ((o + g) / n) * 100;
-          const cls = x === 0 && g === 0 ? 'd-ok' : p >= 99 && x === 0 ? 'd-ok' : p >= 95 ? 'd-warn' : 'd-bad';
-          const label = fmt(d + 'T12:00:00Z', { day: 'numeric', month: 'short' });
-          bars.push(`<i class="${cls}" data-tip="${esc(cls === 'd-ok' && p === 100 ? t('tip_ok', label) : t('tip_mixed', label, pct(p)))}"></i>`);
-        }
-        const up = total ? t('uptime', pct((ok / total) * 100)) : '';
-        const since = cur && s !== 'operational' && cur.since ? ` · ${t('since', fmt(cur.since))}` : '';
-        return `<div class="comp">
-          <div class="comp-head"><span class="comp-name">${esc(pick(c.name))}</span>
-            <span class="pill ${s}"><span class="dot"></span>${esc(t(s))}${esc(since)}</span></div>
-          <div class="bars" aria-hidden="true">${bars.join('')}</div>
-          <div class="bars-legend"><span>${esc(t('days_ago', DAYS))}</span><span>${esc(up)}</span><span>${esc(t('today'))}</span></div>
-        </div>`;
+    function overall(list) {
+      const r = { operational: 0, degraded: 1, down: 2 };
+      return list.reduce((w, s) => (r[norm(s.status)] > r[w] ? norm(s.status) : w), 'operational');
+    }
+
+    function allIncidents() {
+      const fromApi = api?.incidents || [];
+      const ids = new Set(fromApi.map((i) => i.id));
+      return [...fromApi, ...local.filter((i) => !ids.has(i.id))];
+    }
+
+    function renderHero(list) {
+      const hero = $('hero');
+      if (api === undefined && ext === undefined) {
+        hero.className = 'hero s-loading'; $('hero-icon').innerHTML = ''; $('hero-title').textContent = t('loading'); $('hero-text').textContent = '';
+        return;
+      }
+      if (!api && !ext) {
+        hero.className = 'hero s-degraded'; $('hero-icon').innerHTML = ICONS.degraded;
+        $('hero-title').textContent = t('no_data'); $('hero-text').textContent = t('no_data_text');
+        return;
+      }
+      if (api === null) {
+        hero.className = 'hero s-degraded'; $('hero-icon').innerHTML = ICONS.degraded;
+        $('hero-title').textContent = t('no_live'); $('hero-text').textContent = t('no_live_text');
+        return;
+      }
+      const s = overall(list);
+      const maint = allIncidents().some((i) => !i.resolved_at && i.impact === 'maintenance');
+      hero.className = 'hero s-' + s;
+      $('hero-icon').innerHTML = ICONS[s];
+      const key = maint && s !== 'operational' ? 'maint' : { operational: 'all_ok', degraded: 'some', down: 'major' }[s];
+      $('hero-title').textContent = t(key);
+      $('hero-text').textContent = t(key + '_text');
+    }
+
+    function renderLive() {
+      const live = $('live');
+      const when = api?.checked_at || ext?.updated_at;
+      live.classList.toggle('off', !api || api.live === false);
+      $('live-text').textContent = busy ? t('checking') : when ? t('checked', ago(when), next) : '';
+      const note = $('note');
+      if (api === null && ext) { note.hidden = false; note.textContent = t('api_down', ago(ext.updated_at)); }
+      else if (api && api.live === false) { note.hidden = false; note.textContent = t('sched_late'); }
+      else note.hidden = true;
+      $('updated').textContent = when ? t('updated', fmt(when)) : '';
+    }
+
+    function bars(history) {
+      let ok = 0, total = 0;
+      const out = [];
+      for (let i = DAYS - 1; i >= 0; i--) {
+        const d = new Date(Date.now() - i * 864e5).toISOString().slice(0, 10);
+        const label = fmt(d + 'T12:00:00Z', { day: 'numeric', month: 'short' });
+        const v = history[d];
+        if (!v) { out.push(`<i data-tip="${esc(label)} — ${esc(t('no_check'))}"></i>`); continue; }
+        const [o, g, x] = v; const n = o + g + x; ok += o + g; total += n;
+        const p = ((o + g) / n) * 100;
+        const cls = x === 0 && (g === 0 || p >= 99) ? 'd-ok' : p >= 95 ? 'd-warn' : 'd-bad';
+        out.push(`<i class="${cls}" data-tip="${esc(x === 0 && g === 0 ? t('tip_ok', label) : t('tip_mixed', label, pct(p)))}"></i>`);
+      }
+      return { html: out.join(''), up: total ? t('uptime', pct((ok / total) * 100)) : '' };
+    }
+
+    function renderComponents(list) {
+      const groups = api?.groups || config?.groups || {};
+      const order = Object.keys(groups).length ? Object.keys(groups) : [...new Set(list.map((s) => s.group))];
+      $('components').innerHTML = order.map((g) => {
+        const items = list.filter((s) => (s.group || '') === g);
+        if (!items.length) return '';
+        return `<div class="grp">${esc(pick(groups[g]) || '')}</div><div class="panel">${items.map((c) => {
+          const s = c.status || 'unknown';
+          const b = bars(c.history || {});
+          const since = s !== 'operational' && c.since ? ` · ${t('since', fmt(c.since))}` : '';
+          const ms = s === 'operational' && c.latency_ms != null ? `<span class="comp-meta">${esc(t('ms', c.latency_ms))}</span>` : '';
+          return `<div class="comp">
+            <div class="comp-head"><span class="comp-name">${esc(pick(c.name))}${ms}</span>
+              <span class="pill ${norm(s) === s ? s : ''}"><span class="dot"></span>${esc(t(s))}${esc(since)}</span></div>
+            <div class="bars" aria-hidden="true">${b.html}</div>
+            <div class="bars-legend"><span>${esc(t('days_ago', DAYS))}</span><span>${esc(b.up)}</span><span>${esc(t('today'))}</span></div>
+          </div>`;
+        }).join('')}</div>`;
       }).join('');
     }
 
-    function renderIncidents() {
+    function renderIncidents(list) {
       const box = $('incidents');
       const cutoff = Date.now() - 30 * 864e5;
-      // Incidents en cours d'abord, puis les plus récents ; les résolus disparaissent après 30 jours
-      const list = incidents
+      const items = allIncidents()
         .filter((i) => !i.resolved_at || new Date(i.resolved_at) > cutoff)
         .sort((a, b) => (a.resolved_at ? 1 : 0) - (b.resolved_at ? 1 : 0) || new Date(b.started_at) - new Date(a.started_at));
-      if (!list.length) { box.innerHTML = `<div class="empty">${esc(t('no_incident'))}</div>`; return; }
-      box.innerHTML = list.map((i) => {
+      if (!items.length) { box.innerHTML = `<div class="empty">${esc(t('no_incident'))}</div>`; return; }
+      box.innerHTML = items.map((i) => {
         const open = !i.resolved_at;
-        const names = (i.components || []).map((id) => pick(config.components.find((c) => c.id === id)?.name) || id).join(', ');
+        const names = (i.components || []).map((id) => pick(list.find((c) => c.id === id)?.name) || id).join(', ');
         const updates = (i.updates || []).slice().sort((a, b) => new Date(b.at) - new Date(a.at));
+        const kind = i.impact === 'maintenance' ? `<span class="tag maint">${esc(t('maintenance'))}</span>` : '';
         return `<article class="inc">
-          <h3>${esc(pick(i.title))}<span class="tag ${open ? 'open' : ''}">${esc(open ? t('ongoing') : t('resolved'))}</span></h3>
+          <h3>${esc(pick(i.title))}${kind}<span class="tag ${open ? 'open' : ''}">${esc(open ? t('ongoing') : t('resolved'))}</span></h3>
           <div class="meta">${esc(fmt(i.started_at))}${i.resolved_at ? ' → ' + esc(fmt(i.resolved_at)) : ''}${names ? ' · ' + esc(names) : ''}</div>
-          ${updates.length ? `<ol>${updates.map((u) => `<li><b>${esc(t(u.status) || u.status)}</b> — ${esc(pick(u.message))}<time>${esc(fmt(u.at))}</time></li>`).join('')}</ol>` : ''}
+          ${updates.length ? `<ol>${updates.map((u) => `<li><b>${esc(t(u.status))}</b> — ${esc(pick(u.message))}<time>${esc(fmt(u.at))}</time></li>`).join('')}</ol>` : ''}
         </article>`;
       }).join('');
     }
@@ -263,15 +344,27 @@
       document.querySelectorAll('[data-t]').forEach((el) => { el.textContent = t(el.dataset.t); });
       document.querySelectorAll('[data-lang]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.lang === lang)));
       document.title = (lang === 'fr' ? 'Statut des services' : 'Service status') + ' — EasyAd';
-      renderHero();
-      if (config) { renderComponents(); renderIncidents(); }
+      const list = config ? services() : [];
+      renderHero(list);
+      renderLive();
+      if (config) { renderComponents(list); renderIncidents(list); }
     }
 
+    const get = (url, ms = 8000) => fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(ms) }).then((r) => (r.ok ? r.json() : Promise.reject(r.status)));
+
     async function load() {
-      const get = (url) => fetch(url, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : Promise.reject(r.status)));
+      if (busy) return;
+      busy = true; renderLive();
       try { config = config || await get('config.json'); } catch { config = { components: [] }; }
-      try { incidents = await get('incidents.json'); } catch { incidents = []; }
-      try { data = await get(DATA_URL + '?t=' + Math.floor(Date.now() / 6e4)); } catch { data = false; }
+      const [a, e, l] = await Promise.allSettled([
+        get((config.api_status_url || 'https://api.easyyad.com/api/v1/status') + '?t=' + Math.floor(Date.now() / 15e3)),
+        !extAt || !api || Date.now() - extAt > 5 * 6e4 ? get(DATA_URL + '?t=' + Math.floor(Date.now() / 6e4)).then((v) => { extAt = Date.now(); return v; }) : Promise.resolve(ext),
+        get('incidents.json'),
+      ]);
+      api = a.status === 'fulfilled' && Array.isArray(a.value?.services) ? a.value : null;
+      ext = e.status === 'fulfilled' ? e.value : (ext || null);
+      local = l.status === 'fulfilled' && Array.isArray(l.value) ? l.value : local;
+      busy = false; next = REFRESH;
       render();
     }
 
@@ -280,6 +373,7 @@
       try { localStorage.setItem('easyad-status-lang', lang); } catch { /* rien */ }
       render();
     }));
+    $('refresh').addEventListener('click', load);
 
     // Infobulle des barres (souris et toucher)
     const tip = $('tip');
@@ -296,9 +390,16 @@
     document.addEventListener('touchstart', show, { passive: true });
     document.addEventListener('scroll', () => { tip.style.display = 'none'; }, { passive: true });
 
+    // Actualisation : toutes les 30 s, et tout de suite au retour sur l'onglet
+    setInterval(() => {
+      if (document.hidden) return;
+      next -= 1;
+      if (next <= 0) load(); else renderLive();
+    }, 1000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && next < REFRESH - 10) load(); });
+
     render();
     load();
-    setInterval(load, 60_000);
   })();
   </script>
 </body>

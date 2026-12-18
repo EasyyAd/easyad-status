@@ -6,6 +6,7 @@
   "components": [
     {
       "id": "site",
+      "group": "platforms",
       "name": {
         "fr": "Site easyyad.com",
         "en": "easyyad.com website"
@@ -15,8 +16,9 @@
     },
     {
       "id": "advertiser",
+      "group": "platforms",
       "name": {
-        "fr": "Plateforme annonceurs",
+        "fr": "Plateforme Annonceurs",
         "en": "Advertiser platform"
       },
       "url": "https://advertiser.easyyad.com/",
@@ -24,17 +26,19 @@
     },
     {
       "id": "publisher",
+      "group": "platforms",
       "name": {
-        "fr": "Plateforme publishers (sites et applis)",
-        "en": "Publisher platform (sites and apps)"
+        "fr": "Plateforme Publisher (sites, bots, applis)",
+        "en": "Publisher platform (sites, bots, apps)"
       },
       "url": "https://publisher.easyyad.com/",
       "expect": "<div id=\"root\""
     },
     {
       "id": "app",
+      "group": "platforms",
       "name": {
-        "fr": "Plateforme créateurs",
+        "fr": "Plateforme Créateurs",
         "en": "Creator platform"
       },
       "url": "https://app.easyyad.com/",
@@ -42,18 +46,66 @@
     },
     {
       "id": "partners",
+      "group": "platforms",
       "name": {
-        "fr": "Programme partenaires",
-        "en": "Partner programme"
+        "fr": "Partners (revendeurs)",
+        "en": "Partners (resellers)"
       },
       "url": "https://partners.easyyad.com/",
       "expect": "<div id=\"root\""
     },
     {
-      "id": "api",
+      "id": "web_ads",
+      "group": "delivery",
       "name": {
-        "fr": "API et comptes",
-        "en": "API and accounts"
+        "fr": "Annonces sur les sites web",
+        "en": "Ads on websites"
+      },
+      "url": "https://api.easyyad.com/s/e.js",
+      "expect": "EasyAd",
+      "from_api": [
+        "database"
+      ]
+    },
+    {
+      "id": "smartlinks",
+      "group": "delivery",
+      "name": {
+        "fr": "Smartlinks et liens suivis",
+        "en": "Smartlinks and tracked links"
+      },
+      "url": "https://go.easyyad.com/"
+    },
+    {
+      "id": "telegram",
+      "group": "delivery",
+      "name": {
+        "fr": "Diffusion Telegram (canaux et bots)",
+        "en": "Telegram delivery (channels and bots)"
+      },
+      "from_api": [
+        "bot",
+        "scheduler"
+      ]
+    },
+    {
+      "id": "whatsapp",
+      "group": "delivery",
+      "name": {
+        "fr": "Diffusion WhatsApp",
+        "en": "WhatsApp delivery"
+      },
+      "from_api": [
+        "whatsapp",
+        "scheduler"
+      ]
+    },
+    {
+      "id": "reseller_api",
+      "group": "delivery",
+      "name": {
+        "fr": "API revendeur et SDK",
+        "en": "Reseller API and SDKs"
       },
       "from_api": [
         "api",
@@ -61,26 +113,65 @@
       ]
     },
     {
-      "id": "delivery",
+      "id": "api",
+      "group": "accounts",
       "name": {
-        "fr": "Diffusion des annonces et paiements",
-        "en": "Ad delivery and payments"
+        "fr": "API, connexion et comptes",
+        "en": "API, sign-in and accounts"
       },
-      "url": "https://api.easyyad.com/s/e.js",
-      "expect": "EasyAd",
       "from_api": [
-        "scheduler"
+        "api",
+        "database"
       ]
     },
     {
-      "id": "bot",
+      "id": "docs",
+      "group": "accounts",
       "name": {
-        "fr": "Diffusion sur les réseaux sociaux",
-        "en": "Social media delivery"
+        "fr": "Documentation de l'API",
+        "en": "API documentation"
+      },
+      "url": "https://api.easyyad.com/docs/",
+      "expect": "<html"
+    },
+    {
+      "id": "payments",
+      "group": "accounts",
+      "name": {
+        "fr": "Recharges et retraits",
+        "en": "Top-ups and withdrawals"
       },
       "from_api": [
-        "bot"
+        "database",
+        "scheduler",
+        "payments"
+      ]
+    },
+    {
+      "id": "emails",
+      "group": "accounts",
+      "name": {
+        "fr": "Emails et notifications",
+        "en": "Emails and notifications"
+      },
+      "from_api": [
+        "emails",
+        "scheduler"
       ]
     }
-  ]
+  ],
+  "groups": {
+    "platforms": {
+      "fr": "Sites et plateformes",
+      "en": "Websites and platforms"
+    },
+    "delivery": {
+      "fr": "Diffusion des annonces",
+      "en": "Ad delivery"
+    },
+    "accounts": {
+      "fr": "Comptes, paiements et emails",
+      "en": "Accounts, payments and emails"
+    }
+  }
 }

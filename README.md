@@ -1,8 +1,8 @@
 # Statut des services EasyAd
 
 La page **[status.easyyad.com](https://status.easyyad.com)** indique en temps réel si les services
-[EasyAd](https://easyyad.com) fonctionnent : site, application, programme partenaires, API, diffusion
-des annonces et paiements, bot Telegram. Elle donne aussi la disponibilité des 90 derniers jours et
+[EasyAd](https://easyyad.com) fonctionnent : sites et plateformes, API, diffusion des annonces (web,
+smartlinks, Telegram, WhatsApp), paiements et emails. Elle donne aussi la disponibilité des 90 derniers jours et
 le suivi des incidents.
 
 > **English** — [status.easyyad.com](https://status.easyyad.com) shows in real time whether
@@ -10,15 +10,17 @@ le suivi des incidents.
 
 ## Comment c'est mesuré
 
-- Toutes les 5 minutes, une tâche GitHub Actions appelle chaque service **depuis l'extérieur** de nos
-  serveurs. La page reste donc en ligne même quand nos serveurs ne répondent plus.
-- On ne se contente pas de vérifier que le serveur répond : la base de données, les tâches automatiques
-  (diffusion des annonces, règlements, paiements) et le bot Telegram sont contrôlés aussi.
-- Un échec est revérifié quelques secondes plus tard avant d'être compté : un hoquet du réseau n'est
-  pas une panne.
-- Un service qui répond en plus de 5 secondes est indiqué comme perturbé.
+- **Chaque minute, par nos serveurs** : chaque service est appelé par sa vraie adresse, comme un visiteur
+  (sites, plateformes, script des annonces, smartlinks, documentation), et les contrôles internes sont faits
+  en même temps (base de données, tâches automatiques, bot Telegram, passerelle WhatsApp, emails, paiements).
+  La page lit ce résultat toutes les 30 secondes, avec 90 jours d'historique.
+- **Toutes les 5 minutes, depuis l'extérieur** : une tâche GitHub Actions vérifie les mêmes services. Si nos
+  serveurs ne répondent plus du tout, la page s'appuie sur cette vérification et le signale.
+- Un échec est revérifié quelques secondes plus tard avant d'être compté : un hoquet du réseau n'est pas une
+  panne. Un service qui répond en plus de 5 secondes est indiqué comme perturbé.
+- Les incidents et les maintenances sont annoncés par l'équipe depuis l'espace d'administration.
 
-Les mesures brutes sont publiques, dans la branche [`data`](../../tree/data) de ce dépôt.
+Les mesures externes brutes sont publiques, dans la branche [`data`](../../tree/data) de ce dépôt.
 
 ## Un problème ?
 
